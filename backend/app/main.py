@@ -30,11 +30,53 @@ async def lifespan(app: FastAPI):
     await close_mongo()
 
 
+DESCRIPTION = """
+## ScaffoldAi — AI-First B2B Development Scaffold
+
+Build multi-tenant B2B applications with dynamic CRUD, AI agents, and RAG — all configured via database.
+
+### Key Features
+- **Dynamic CRUD** — Define entities via JSON-Schema, get instant REST API
+- **AI Agents** — Configure LLM agents with supervisor/worker hierarchies
+- **RAG Pipeline** — Upload documents, chunk, embed, and search with citations
+- **Multi-Tenant** — Complete data isolation per tenant at every layer
+
+### Authentication
+All endpoints (except `/health`, register, login) require a JWT Bearer token.
+Pass it in the `Authorization: Bearer <token>` header.
+
+### Guides
+- [Dynamic Entities](https://github.com/horacioibrahim/oscarfourteen/blob/main/docs/guide-entities.md)
+- [AI Agents](https://github.com/horacioibrahim/oscarfourteen/blob/main/docs/guide-agents.md)
+- [RAG Pipeline](https://github.com/horacioibrahim/oscarfourteen/blob/main/docs/guide-rag.md)
+"""
+
+TAGS_METADATA = [
+    {"name": "Health", "description": "Health check and readiness probes"},
+    {"name": "Auth", "description": "User registration, login, token refresh, and profile"},
+    {"name": "Menus", "description": "Dynamic sidebar menu items — CRUD + reorder"},
+    {"name": "Schemas", "description": "Schema Registry — define entities via JSON-Schema"},
+    {"name": "Dynamic CRUD", "description": "Auto-generated CRUD for registered entities"},
+    {"name": "Agents", "description": "AI agent configuration — model, prompt, skills, hierarchy"},
+    {"name": "Chat", "description": "Chat with agents via Server-Sent Events (SSE) streaming"},
+    {"name": "Documents", "description": "Document upload and management for RAG pipeline"},
+]
+
 app = FastAPI(
     title=settings.APP_NAME,
-    description="AI-First B2B Development Scaffold",
-    version="0.1.0",
+    description=DESCRIPTION,
+    version="1.0.0",
     lifespan=lifespan,
+    openapi_tags=TAGS_METADATA,
+    contact={
+        "name": "ScaffoldAi Team",
+        "url": "https://github.com/horacioibrahim/oscarfourteen",
+    },
+    license_info={
+        "name": "Proprietary",
+    },
+    docs_url="/docs",
+    redoc_url="/redoc",
 )
 
 # --- CORS ---
