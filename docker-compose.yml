@@ -1,0 +1,140 @@
+version: "3.9"
+
+services:
+  # --- Backend API (FastAPI) ---
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: scaffold-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./backend/app:/app/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - scaffold-net
+
+  # --- Frontend (React + Vite) ---
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: scaffold-web
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend/src:/app/src
+    depends_on:
+      - api
+    networks:
+      - scaffold-net
+
+  # --- PostgreSQL + pgvector ---
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: scaffold-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-scaffold}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scaffold123}
+      POSTGRES_DB: ${POSTGRES_DB:-scaffold_db}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/init-scripts/postgres:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scaffold"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scaffold-net
+
+  # --- MongoDB ---
+  mongo:
+    image: mongo:7
+    container_name: scaffold-mongo
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-scaffold}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-scaffold123}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-scaffold_db}
+    volumes:
+      - mongo-data:/data/db
+      - ./infra/init-scripts/mongo:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh --quiet
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scaffold-net
+
+  # --- Redis ---
+  redis:
+    image: redis:7-alpine
+    container_name: scaffold-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scaffold-net
+
+  # --- MinIO (S3-compatible object storage) ---
+  minio:
+    image: minio/minio:latest
+    container_name: scaffold-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-scaffold}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-scaffold123}
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    networks:
+      - scaffold-net
+
+  # --- MinIO bucket init ---
+  minio-init:
+    image: minio/mc:latest
+    container_name: scaffold-minio-init
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 3;
+      mc alias set scaffold http://minio:9000 $${MINIO_ROOT_USER:-scaffold} $${MINIO_ROOT_PASSWORD:-scaffold123};
+      mc mb --ignore-existing scaffold/documents;
+      mc mb --ignore-existing scaffold/uploads;
+      echo 'MinIO buckets created';
+      "
+    networks:
+      - scaffold-net
+
+volumes:
+  postgres-data:
+  mongo-data:
+  redis-data:
+  minio-data:
+
+networks:
+  scaffold-net:
+    driver: bridge
